@@ -224,3 +224,42 @@ test("password tidak masuk ke URL jika formulir dikirim sebelum JavaScript aktif
   expect(submitted.join()).not.toContain("secret-typed-early");
   await context.close();
 });
+
+test("CSP memblokir skrip sisipan tanpa mengganggu halaman", async ({ page }) => {
+  await signIn(page.request, BUDI);
+  const violations: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("Content Security Policy")) violations.push(message.text());
+  });
+  const response = await page.goto("/dashboard");
+  const policy = response!.headers()["content-security-policy"];
+  expect(policy).toContain("frame-ancestors 'none'");
+  expect(policy).toContain("object-src 'none'");
+  const scripts = policy.split("; ").find((rule) => rule.startsWith("script-src"))!;
+  expect(scripts).toMatch(/'nonce-[\w+/=]{20,}'/);
+  expect(scripts).not.toContain("unsafe");
+  expect(response!.headers()["x-powered-by"]).toBeUndefined();
+
+  // Halaman tetap hidup: JavaScript aktif dan tidak ada yang terblokir.
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("button", { name: "New project" })).toBeVisible();
+  expect(violations).toEqual([]);
+
+  // Skrip seperti yang disisipkan lewat celah XSS tidak berjalan.
+  await page.evaluate(() => {
+    const holder = document.createElement("div");
+    holder.innerHTML = `<img src="/missing.png" onerror="document.title = 'hacked'">`;
+    document.body.append(holder);
+  });
+  await expect.poll(() => violations.length).toBeGreaterThan(0);
+  await expect(page).not.toHaveTitle("hacked");
+
+  // Nonce tidak pernah dipakai ulang, dan halaman tanpa login juga dilindungi.
+  const next = (await page.request.get("/help")).headers()["content-security-policy"];
+  expect(next).not.toBe(policy);
+  await page.context().clearCookies();
+  for (const path of ["/login", "/register", "/not-a-page"]) {
+    const headers = (await page.request.get(path)).headers();
+    expect(headers["content-security-policy"], path).toContain("'nonce-");
+  }
+});

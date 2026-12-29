@@ -1,11 +1,12 @@
 "use client";
 
-import { Search, X } from "lucide-react";
+import { Search, SlidersHorizontal, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { cn } from "@/lib/utils";
 
 export type FilterSelect = {
   name: string;
@@ -16,7 +17,10 @@ export type FilterSelect = {
   options: { value: string; label: string }[];
 };
 
-/** Pencarian dan filter yang tersimpan di URL, jadi bisa dibagikan dan di-bookmark. */
+/**
+ * Pencarian dan filter yang tersimpan di URL, jadi bisa dibagikan dan di-bookmark.
+ * Di ponsel, lebih dari dua pilihan dilipat ke satu tombol supaya isinya langsung terlihat.
+ */
 export function FilterBar({
   searchLabel,
   selects = [],
@@ -31,6 +35,9 @@ export function FilterBar({
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const input = useRef<HTMLInputElement>(null);
   const q = params.get("q") ?? "";
+  const selectsId = useId();
+  const [open, setOpen] = useState(false);
+  const folds = selects.length > 2;
 
   useEffect(() => () => clearTimeout(timer.current), []);
   // Input tidak dikontrol, jadi perlu disamakan saat URL berubah dari luar.
@@ -51,8 +58,10 @@ export function FilterBar({
     );
   }
 
-  const removable = ["q", ...selects.filter((select) => select.all).map((select) => select.name)];
+  const filters = selects.filter((select) => select.all).map((select) => select.name);
+  const removable = ["q", ...filters];
   const active = removable.some((name) => params.get(name));
+  const activeFilters = filters.filter((name) => params.get(name)).length;
 
   function clear() {
     clearTimeout(timer.current);
@@ -62,7 +71,7 @@ export function FilterBar({
 
   return (
     <div className="flex flex-wrap items-center gap-2" aria-busy={pending}>
-      <div className="relative w-full sm:w-60">
+      <div className={cn("relative sm:w-60", folds ? "min-w-36 max-sm:flex-1" : "w-full")}>
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           ref={input}
@@ -79,22 +88,46 @@ export function FilterBar({
           }}
         />
       </div>
-      {selects.map((select) => (
-        <NativeSelect
-          key={select.name}
-          aria-label={select.label}
-          value={params.get(select.name) ?? select.fallback ?? ""}
-          className="max-sm:min-w-[calc(50%-0.25rem)] max-sm:flex-1 sm:max-w-44"
-          onChange={(event) => update({ [select.name]: event.target.value })}
+      {folds && (
+        <Button
+          variant="outline"
+          className="h-10 sm:hidden"
+          aria-expanded={open}
+          aria-controls={selectsId}
+          onClick={() => setOpen(!open)}
         >
-          {select.all && <NativeSelectOption value="">{select.all}</NativeSelectOption>}
-          {select.options.map((option) => (
-            <NativeSelectOption key={option.value} value={option.value}>
-              {option.label}
-            </NativeSelectOption>
+          <SlidersHorizontal /> Filters
+          {activeFilters > 0 && (
+            <span className="flex size-5 items-center justify-center rounded-full bg-primary text-xs text-primary-foreground">
+              {activeFilters}
+              <span className="sr-only"> active</span>
+            </span>
+          )}
+        </Button>
+      )}
+      {selects.length > 0 && (
+        <div
+          id={selectsId}
+          className={cn("flex w-full flex-wrap gap-2 sm:contents", folds && !open && "max-sm:hidden")}
+        >
+          {selects.map((select) => (
+            <NativeSelect
+              key={select.name}
+              aria-label={select.label}
+              value={params.get(select.name) ?? select.fallback ?? ""}
+              className="max-sm:min-w-[calc(50%-0.25rem)] max-sm:flex-1 sm:max-w-44"
+              onChange={(event) => update({ [select.name]: event.target.value })}
+            >
+              {select.all && <NativeSelectOption value="">{select.all}</NativeSelectOption>}
+              {select.options.map((option) => (
+                <NativeSelectOption key={option.value} value={option.value}>
+                  {option.label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
           ))}
-        </NativeSelect>
-      ))}
+        </div>
+      )}
       {active && (
         <Button variant="ghost" onClick={clear}>
           <X /> Clear filters

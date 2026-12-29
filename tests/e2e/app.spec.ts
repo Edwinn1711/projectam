@@ -354,3 +354,35 @@ test("dashboard di ponsel dimulai dari statistik, dan formulir project dibuka le
   await expect(title).toBeVisible();
   await expect(page.getByRole("button", { name: "New project" })).toBeHidden();
 });
+
+test("filter di ponsel dilipat ke satu tombol dan jumlah yang aktif tetap terlihat", async ({ page }) => {
+  await signIn(page.request, ADMIN);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/projects/seed-website");
+  const status = page.getByLabel("Status", { exact: true });
+  const toggle = page.getByRole("button", { name: /^Filters/ });
+  await expect(status).toBeHidden();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("button", { name: "Test the contact form on phones" })).toBeInViewport();
+
+  await toggle.click();
+  await status.selectOption("DONE");
+  await expect(page).toHaveURL(/status=DONE/);
+  await expect(toggle).toHaveAccessibleName("Filters 1 active");
+  await toggle.click();
+  await expect(status).toBeHidden();
+  // Tombol "Clear filters" turun ke baris berikutnya, bukan menjepit kolom pencarian.
+  const search = (await page.getByLabel("Search tasks").boundingBox())!;
+  expect(search.width).toBeGreaterThan(140);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).not.toHaveURL(/status=/);
+
+  // Dua pilihan tidak perlu dilipat, dan di laptop semua filter langsung terlihat.
+  await page.goto("/admin/users");
+  await expect(page.getByLabel("Role", { exact: true })).toBeVisible();
+  await expect(toggle).toHaveCount(0);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/projects/seed-website");
+  await expect(status).toBeVisible();
+  await expect(toggle).toBeHidden();
+});

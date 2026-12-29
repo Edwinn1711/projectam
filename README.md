@@ -108,7 +108,7 @@ Alur satu request:
 
 | Lapisan | Lokasi | Tugas |
 |---|---|---|
-| Proxy | `src/proxy.ts` | Mengalihkan ke `/login` jika tidak ada cookie. Untuk kenyamanan, bukan pengaman |
+| Proxy | `src/proxy.ts` | Memasang CSP, dan mengalihkan ke `/login` jika tidak ada cookie. Pengalihannya untuk kenyamanan, bukan pengaman |
 | Halaman | `src/app/(app)`, `src/app/(auth)` | Merender data dari service |
 | Komponen | `src/components` | Board, panel, form, navigasi |
 | Endpoint | `src/app/api` | Menerjemahkan HTTP menjadi panggilan service |
@@ -502,6 +502,7 @@ Gambar dibuat ulang dengan `node scripts/screenshots.mjs` saat aplikasi berjalan
 - **Role** tidak bisa dikirim lewat register atau update profil.
 - **IDOR.** Setiap pembacaan disaring dengan keanggotaan project. Data milik orang lain dijawab 404, sehingga keberadaannya tidak bocor.
 - **CSRF** dicegah dengan `SameSite=Lax` dan pemeriksaan header `Origin` pada request yang mengubah data.
+- **XSS.** React meng-escape semua teks. Sebagai lapisan kedua, Content Security Policy hanya menjalankan skrip yang membawa nonce dari request itu. Gaya inline tetap diizinkan, karena dipakai library tampilan.
 - **SQL injection** dicegah karena semua query lewat Prisma dengan parameter.
 - **File** dikenali dari isinya, bukan dari nama atau `Content-Type`. DOCX diperiksa sampai struktur ZIP-nya. File disimpan di luar `public/` dengan nama acak, dan selalu dikirim sebagai unduhan dengan `nosniff`. Lokasi penyimpanannya tidak pernah ada di respons API.
 - **Penautan akun OAuth** ditolak jika email yang sama sudah terdaftar lewat password tetapi belum terverifikasi. Tanpa aturan ini, seseorang bisa mendaftarkan email korban lebih dulu, lalu ikut masuk ke akun yang sama setelah korban login dengan Google.
@@ -548,7 +549,7 @@ Jangan jalankan `npm test` dan `npm run test:e2e` bersamaan, karena memakai data
 | Area | Yang diuji | File |
 |---|---|---|
 | Autentikasi | Register, email ganda, hash bcrypt, login, pengalihan ke Google dan GitHub, halaman terproteksi, pembatas percobaan | `tests/e2e/security.spec.ts`, `tests/unit` |
-| Tampilan ponsel | Semua halaman tanpa geser mendatar, tabel tetap lengkap, ukuran huruf isian di layar sentuh, dashboard dimulai dari statistik | `tests/e2e/app.spec.ts` |
+| Tampilan ponsel | Semua halaman tanpa geser mendatar, tabel tetap lengkap, filter yang dilipat, ukuran huruf isian di layar sentuh, dashboard dimulai dari statistik | `tests/e2e/app.spec.ts` |
 | Halaman login | Kartu mengikuti formulir, aturan status di papan, umpan balik password, email ganda, tombol demo, tanpa animasi | `tests/e2e/auth-ui.spec.ts`, `tests/unit/auth.test.ts` |
 | Otorisasi | Bukan anggota, anggota, owner, dan Admin di setiap service. Role berubah saat sesi berjalan | `tests/integration/access.test.ts`, `tests/e2e` |
 | Task | Input sah dan tidak sah, assignee, tenggat, transisi status, dua perubahan bersamaan | `tests/integration/rules.test.ts` |
