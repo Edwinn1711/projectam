@@ -1,0 +1,266 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  MEMBER
+  ADMIN
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ActivityAction {
+  PROJECT_CREATED
+  PROJECT_UPDATED
+  PROJECT_DELETED
+  OWNER_CHANGED
+  MEMBER_ADDED
+  MEMBER_REMOVED
+  TASK_CREATED
+  TASK_UPDATED
+  TASK_STATUS_CHANGED
+  TASK_DELETED
+  ATTACHMENT_ADDED
+  ATTACHMENT_DELETED
+  COMMENT_ADDED
+}
+
+// ---------- Identitas & sesi (dikelola Better Auth) ----------
+
+model User {
+  id            String   @id @default(cuid())
+  name          String
+  email         String   @unique
+  emailVerified Boolean  @default(false) @map("email_verified")
+  image         String?
+  role          Role     @default(MEMBER)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  sessions      Session[]
+  accounts      Account[]
+  ownedProjects Project[]       @relation("ProjectOwner")
+  memberships   ProjectMember[]
+  createdTasks  Task[]          @relation("TaskCreator")
+  attachments   Attachment[]
+  comments      TaskComment[]
+  activities    ActivityLog[]
+  notifications Notification[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String   @map("user_id")
+  expiresAt DateTime @map("expires_at")
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+/// Satu baris per cara login. Login email & password memakai providerId "credential"
+/// dan menyimpan hash bcrypt di kolom password.
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  userId                String    @map("user_id")
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at")
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at")
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([identifier])
+  @@map("verifications")
+}
+
+// ---------- Domain ----------
+
+model Project {
+  id               String    @id @default(cuid())
+  name             String    @db.VarChar(100)
+  shortDescription String    @default("") @map("short_description") @db.VarChar(160)
+  description      String    @default("") @db.VarChar(5000)
+  priority         Priority  @default(MEDIUM)
+  startDate        DateTime? @map("start_date") @db.Date
+  dueDate          DateTime? @map("due_date") @db.Date
+  ownerId          String    @map("owner_id")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  // Restrict: user yang masih memiliki project tidak bisa dihapus begitu saja.
+  owner       User            @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  members     ProjectMember[]
+  tasks       Task[]
+  attachments Attachment[]
+  activities  ActivityLog[]
+
+  @@index([ownerId])
+  @@map("projects")
+}
+
+/// Owner juga tercatat di sini, sehingga "anggota project" selalu satu query.
+model ProjectMember {
+  id        String   @id @default(cuid())
+  projectId String   @map("project_id")
+  userId    String   @map("user_id")
+  joinedAt  DateTime @default(now()) @map("joined_at")
+
+  project       Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user          User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignedTasks Task[]  @relation("TaskAssignee")
+
+  @@unique([projectId, userId])
+  @@index([userId])
+  @@map("project_members")
+}
+
+model Task {
+  id          String     @id @default(cuid())
+  projectId   String     @map("project_id")
+  title       String     @db.VarChar(150)
+  description String     @db.VarChar(5000)
+  status      TaskStatus @default(TODO)
+  priority    Priority   @default(MEDIUM)
+  dueDate     DateTime   @map("due_date") @db.Date
+  assigneeId  String     @map("assignee_id")
+  createdById String?    @map("created_by")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  project   Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  // Foreign key gabungan: database menjamin assignee adalah anggota project yang sama.
+  // NoAction: anggota yang masih punya task tidak bisa dikeluarkan, tetapi
+  // menghapus project (yang ikut menghapus task-nya) tetap berjalan.
+  assignee  ProjectMember @relation("TaskAssignee", fields: [projectId, assigneeId], references: [projectId, userId], onDelete: NoAction, onUpdate: NoAction)
+  createdBy User?         @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  attachments Attachment[]
+  comments    TaskComment[]
+  activities  ActivityLog[]
+
+  @@index([projectId, status])
+  @@index([projectId, assigneeId])
+  @@index([assigneeId, dueDate])
+  @@index([createdById])
+  @@map("tasks")
+}
+
+/// Milik satu task atau satu project, tidak pernah keduanya (dijaga CHECK di migration).
+model Attachment {
+  id           String   @id @default(cuid())
+  taskId       String?  @map("task_id")
+  projectId    String?  @map("project_id")
+  uploadedById String?  @map("uploaded_by")
+  originalName String   @map("original_name") @db.VarChar(255)
+  storedName   String   @unique @map("stored_name")
+  storagePath  String   @map("storage_path")
+  mimeType     String   @map("mime_type")
+  fileSize     Int      @map("file_size")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  task       Task?    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  project    Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  uploadedBy User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([taskId])
+  @@index([projectId])
+  @@index([uploadedById])
+  @@map("attachments")
+}
+
+model TaskComment {
+  id        String   @id @default(cuid())
+  taskId    String   @map("task_id")
+  userId    String?  @map("user_id")
+  content   String   @db.VarChar(2000)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  task Task  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([taskId, createdAt])
+  @@index([userId])
+  @@map("task_comments")
+}
+
+/// Jejak audit. Tetap ada setelah project, task, atau pelakunya dihapus (SetNull).
+/// Catatan tanpa project hanya terlihat oleh Admin.
+model ActivityLog {
+  id          String         @id @default(cuid())
+  userId      String?        @map("user_id")
+  projectId   String?        @map("project_id")
+  taskId      String?        @map("task_id")
+  action      ActivityAction
+  description String         @db.VarChar(500)
+  oldValue    String?        @map("old_value") @db.VarChar(200)
+  newValue    String?        @map("new_value") @db.VarChar(200)
+  createdAt   DateTime       @default(now()) @map("created_at")
+
+  user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  task    Task?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, createdAt])
+  @@index([taskId, createdAt])
+  @@index([userId])
+  @@map("activity_logs")
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  title     String   @db.VarChar(120)
+  message   String   @db.VarChar(500)
+  link      String?  @db.VarChar(200)
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
+}

@@ -1,0 +1,1770 @@
+openapi: 3.1.0
+info:
+  title: Projectam API
+  version: 1.0.0
+  description: |
+    API manajemen project dan task.
+
+    Endpoint selain Auth membutuhkan cookie sesi dari login. Respons sukses berbentuk
+    `{ "data": ... }`, dan `meta` ditambahkan jika hasilnya dibagi per halaman. Respons gagal
+    berbentuk `{ "error": { "code", "message", "fields" } }`. Endpoint bawaan Better Auth
+    (sign-in, sign-out, get-session) memakai format Better Auth sendiri.
+
+    Data yang tidak boleh dilihat user dijawab 404, bukan 403, supaya ID milik orang lain
+    tidak bisa ditebak.
+servers:
+  - url: http://localhost:3000
+security:
+  - session: []
+tags:
+  - name: Auth
+    description: Register, login, dan sesi
+  - name: Project
+    description: Project dan kepemilikannya
+  - name: Anggota
+    description: Keanggotaan project
+  - name: Task
+    description: Task dan alur statusnya
+  - name: Komentar
+    description: Pesan di dalam task
+  - name: Lampiran
+    description: File pendukung
+  - name: Lainnya
+    description: Notifikasi, riwayat, dan pencarian
+  - name: Admin
+    description: Khusus Admin
+paths:
+  /api/auth/register:
+    post:
+      tags:
+        - Auth
+      operationId: register
+      summary: Daftar dengan email dan password
+      description: Role selalu MEMBER. Field `role` di body diabaikan.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - email
+                - password
+                - confirmPassword
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                  description: Maksimal 72 byte
+                confirmPassword:
+                  type: string
+                  description: Harus sama dengan password
+      responses:
+        "201":
+          description: Akun dibuat dan cookie sesi dipasang
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      email:
+                        type: string
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: "`EMAIL_TAKEN`: email sudah terdaftar"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "422":
+          $ref: "#/components/responses/Invalid"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/auth/sign-in/email:
+    post:
+      tags:
+        - Auth
+      operationId: login
+      summary: Login dengan email dan password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                rememberMe:
+                  type: boolean
+                  default: true
+            example:
+              email: member1@projectam.com
+              password: Password123!
+      responses:
+        "200":
+          description: Cookie sesi dipasang
+        "401":
+          description: Email atau password salah
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "429":
+          description: Lebih dari 3 percobaan dalam 10 detik dari IP yang sama
+  /api/auth/sign-in/social:
+    post:
+      tags:
+        - Auth
+      operationId: loginSocial
+      summary: Mulai login Google atau GitHub
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - provider
+              properties:
+                provider:
+                  type: string
+                  enum:
+                    - google
+                    - github
+                callbackURL:
+                  type: string
+                  examples:
+                    - /dashboard
+      responses:
+        "200":
+          description: Berisi `url` halaman persetujuan provider
+        "404":
+          description: Kredensial provider belum diisi di .env
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "429":
+          description: Terlalu banyak percobaan
+  /api/auth/get-session:
+    get:
+      tags:
+        - Auth
+      operationId: getSession
+      summary: Sesi dan user yang sedang login
+      security: []
+      responses:
+        "200":
+          description: Data sesi, atau null jika belum login
+        "429":
+          description: Terlalu banyak permintaan
+  /api/auth/sign-out:
+    post:
+      tags:
+        - Auth
+      operationId: logout
+      summary: Hapus sesi
+      responses:
+        "200":
+          description: Sesi dihapus dari database
+        "429":
+          description: Terlalu banyak permintaan
+  /api/projects:
+    get:
+      tags:
+        - Project
+      operationId: listProjects
+      summary: Daftar project
+      description: Member melihat project yang dimiliki dan diikutinya. Admin melihat semua.
+      parameters:
+        - name: q
+          in: query
+          description: Dicari di nama dan deskripsi
+          schema:
+            type: string
+            maxLength: 100
+        - name: type
+          in: query
+          description: personal berarti hanya satu anggota, official berarti lebih dari satu
+          schema:
+            type: string
+            enum:
+              - official
+              - personal
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - newest
+              - oldest
+              - due
+              - priority
+            default: newest
+      responses:
+        "200":
+          description: Daftar project
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Project"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/Invalid"
+    post:
+      tags:
+        - Project
+      operationId: createProject
+      summary: Buat project
+      description: Pembuat menjadi owner sekaligus anggota pertama. Jika satu email atau file ditolak,
+        project tidak dibuat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectInput"
+            example:
+              name: Website Development
+              priority: HIGH
+              memberEmails:
+                - member2@projectam.com
+          multipart/form-data:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/ProjectInput"
+                - type: object
+                  properties:
+                    attachments:
+                      type: array
+                      items:
+                        type: string
+                        format: binary
+      responses:
+        "201":
+          description: Project dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "422":
+          $ref: "#/components/responses/Invalid"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/projects/{projectId}:
+    parameters:
+      - $ref: "#/components/parameters/projectId"
+    get:
+      tags:
+        - Project
+      operationId: getProject
+      summary: Detail project
+      responses:
+        "200":
+          description: Detail project. `canManage` bernilai true untuk owner dan Admin.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags:
+        - Project
+      operationId: updateProject
+      summary: Ubah atau alihkan project
+      description: Hanya owner atau Admin. Kirim field yang berubah saja. Tanggal null berarti
+        dikosongkan. `ownerId` mengalihkan kepemilikan ke anggota lain.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectPatch"
+            example:
+              dueDate: 2027-03-01
+      responses:
+        "200":
+          description: Project setelah diubah
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`NOT_A_MEMBER`: owner baru belum menjadi anggota"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "422":
+          $ref: "#/components/responses/Invalid"
+    delete:
+      tags:
+        - Project
+      operationId: deleteProject
+      summary: Hapus project
+      description: Hanya owner atau Admin. Task, komentar, dan lampirannya ikut terhapus.
+      responses:
+        "204":
+          description: Terhapus
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/projects/{projectId}/attachments:
+    parameters:
+      - $ref: "#/components/parameters/projectId"
+    post:
+      tags:
+        - Lampiran
+      operationId: addProjectAttachment
+      summary: Unggah file ke project
+      description: Hanya owner atau Admin.
+      requestBody:
+        $ref: "#/components/requestBodies/File"
+      responses:
+        "201":
+          description: File tersimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Attachment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`TOO_MANY_FILES`: sudah ada 5 file"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "422":
+          $ref: "#/components/responses/Invalid"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/projects/{projectId}/members:
+    parameters:
+      - $ref: "#/components/parameters/projectId"
+    get:
+      tags:
+        - Anggota
+      operationId: listMembers
+      summary: Daftar anggota
+      responses:
+        "200":
+          description: Daftar anggota
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Member"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags:
+        - Anggota
+      operationId: addMember
+      summary: Tambah anggota lewat email
+      description: Hanya owner atau Admin. Email harus sudah terdaftar.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        "201":
+          description: Anggota ditambahkan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Person"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`ALREADY_MEMBER`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "422":
+          $ref: "#/components/responses/Invalid"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/projects/{projectId}/members/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/projectId"
+      - $ref: "#/components/parameters/userId"
+    delete:
+      tags:
+        - Anggota
+      operationId: removeMember
+      summary: Keluarkan anggota
+      description: Hanya owner atau Admin.
+      responses:
+        "204":
+          description: Dikeluarkan
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`OWNER_CANNOT_LEAVE` atau `MEMBER_HAS_TASKS`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/tasks:
+    get:
+      tags:
+        - Task
+      operationId: listTasks
+      summary: Cari task di semua project yang boleh dilihat
+      parameters:
+        - name: q
+          in: query
+          description: Dicari di judul dan deskripsi
+          schema:
+            type: string
+            maxLength: 100
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/TaskStatus"
+        - name: priority
+          in: query
+          schema:
+            $ref: "#/components/schemas/Priority"
+        - name: assigneeId
+          in: query
+          schema:
+            type: string
+        - name: due
+          in: query
+          schema:
+            type: string
+            enum:
+              - overdue
+              - today
+              - week
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - due
+              - newest
+              - oldest
+              - priority
+            default: due
+        - name: projectId
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: 20 task per halaman
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Task"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/Invalid"
+  /api/projects/{projectId}/tasks:
+    parameters:
+      - $ref: "#/components/parameters/projectId"
+    get:
+      tags:
+        - Task
+      operationId: listProjectTasks
+      summary: Cari dan filter task satu project
+      parameters:
+        - name: q
+          in: query
+          description: Dicari di judul dan deskripsi
+          schema:
+            type: string
+            maxLength: 100
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/TaskStatus"
+        - name: priority
+          in: query
+          schema:
+            $ref: "#/components/schemas/Priority"
+        - name: assigneeId
+          in: query
+          schema:
+            type: string
+        - name: due
+          in: query
+          schema:
+            type: string
+            enum:
+              - overdue
+              - today
+              - week
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - due
+              - newest
+              - oldest
+              - priority
+            default: due
+      responses:
+        "200":
+          description: Semua task yang cocok, tanpa halaman
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Task"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Invalid"
+    post:
+      tags:
+        - Task
+      operationId: createTask
+      summary: Buat task
+      description: Status awal selalu TODO. Jika satu file ditolak, task tidak dibuat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskInput"
+          multipart/form-data:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/TaskInput"
+                - type: object
+                  properties:
+                    attachments:
+                      type: array
+                      items:
+                        type: string
+                        format: binary
+      responses:
+        "201":
+          description: Task dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/TaskDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "422":
+          $ref: "#/components/responses/Invalid"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/tasks/{taskId}:
+    parameters:
+      - $ref: "#/components/parameters/taskId"
+    get:
+      tags:
+        - Task
+      operationId: getTask
+      summary: Detail task
+      responses:
+        "200":
+          description: Detail task
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/TaskDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags:
+        - Task
+      operationId: updateTask
+      summary: Ubah task
+      description: Kirim field yang berubah saja. `status` ditolak di sini, pakai endpoint status.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskPatch"
+            example:
+              priority: HIGH
+      responses:
+        "200":
+          description: Task setelah diubah
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/TaskDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "422":
+          $ref: "#/components/responses/Invalid"
+    delete:
+      tags:
+        - Task
+      operationId: deleteTask
+      summary: Hapus task
+      responses:
+        "204":
+          description: Terhapus
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/tasks/{taskId}/status:
+    parameters:
+      - $ref: "#/components/parameters/taskId"
+    patch:
+      tags:
+        - Task
+      operationId: changeTaskStatus
+      summary: Majukan status satu langkah
+      description: Hanya TODO ke IN_PROGRESS, lalu IN_PROGRESS ke DONE.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - status
+              properties:
+                status:
+                  $ref: "#/components/schemas/TaskStatus"
+            example:
+              status: IN_PROGRESS
+      responses:
+        "200":
+          description: Task setelah dipindahkan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/TaskDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`INVALID_STATUS_TRANSITION`: melompat atau mundur. `STATUS_CHANGED`: orang lain lebih
+            dulu memindahkannya."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "422":
+          $ref: "#/components/responses/Invalid"
+  /api/tasks/{taskId}/comments:
+    parameters:
+      - $ref: "#/components/parameters/taskId"
+    get:
+      tags:
+        - Komentar
+      operationId: listComments
+      summary: Daftar komentar
+      responses:
+        "200":
+          description: Komentar, terlama lebih dulu
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Comment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags:
+        - Komentar
+      operationId: addComment
+      summary: Tulis komentar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - content
+              properties:
+                content:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+      responses:
+        "201":
+          description: Komentar tersimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Comment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "422":
+          $ref: "#/components/responses/Invalid"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/comments/{commentId}:
+    parameters:
+      - $ref: "#/components/parameters/commentId"
+    delete:
+      tags:
+        - Komentar
+      operationId: deleteComment
+      summary: Hapus komentar
+      description: Hanya penulis, owner project, atau Admin.
+      responses:
+        "204":
+          description: Terhapus
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/tasks/{taskId}/attachments:
+    parameters:
+      - $ref: "#/components/parameters/taskId"
+    post:
+      tags:
+        - Lampiran
+      operationId: addTaskAttachment
+      summary: Unggah file ke task
+      requestBody:
+        $ref: "#/components/requestBodies/File"
+      responses:
+        "201":
+          description: File tersimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Attachment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`TOO_MANY_FILES`: sudah ada 5 file"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "422":
+          $ref: "#/components/responses/Invalid"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/attachments/{attachmentId}/download:
+    parameters:
+      - $ref: "#/components/parameters/attachmentId"
+    get:
+      tags:
+        - Lampiran
+      operationId: downloadAttachment
+      summary: Unduh file
+      description: Hanya anggota project atau Admin.
+      responses:
+        "200":
+          description: Isi file, selalu dikirim sebagai unduhan
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/attachments/{attachmentId}:
+    parameters:
+      - $ref: "#/components/parameters/attachmentId"
+    delete:
+      tags:
+        - Lampiran
+      operationId: deleteAttachment
+      summary: Hapus file
+      description: Hanya pengunggah, owner project, atau Admin.
+      responses:
+        "204":
+          description: Terhapus
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/notifications:
+    get:
+      tags:
+        - Lainnya
+      operationId: listNotifications
+      summary: 20 notifikasi terbaru milik user
+      responses:
+        "200":
+          description: Notifikasi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Notification"
+                      unread:
+                        type: integer
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    patch:
+      tags:
+        - Lainnya
+      operationId: readAllNotifications
+      summary: Tandai semua sudah dibaca
+      responses:
+        "204":
+          description: Tersimpan
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/notifications/{notificationId}:
+    parameters:
+      - $ref: "#/components/parameters/notificationId"
+    patch:
+      tags:
+        - Lainnya
+      operationId: readNotification
+      summary: Tandai satu sudah dibaca
+      responses:
+        "204":
+          description: Tersimpan
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/activities:
+    get:
+      tags:
+        - Lainnya
+      operationId: listActivities
+      summary: Riwayat perubahan di project yang boleh dilihat
+      parameters:
+        - name: projectId
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: Riwayat, terbaru lebih dulu
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Activity"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/Invalid"
+  /api/search:
+    get:
+      tags:
+        - Lainnya
+      operationId: search
+      summary: Cari project dan task sekaligus
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: Paling banyak 4 project dan 6 task
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      projects:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            name:
+                              type: string
+                            shortDescription:
+                              type: string
+                      tasks:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            title:
+                              type: string
+                            status:
+                              $ref: "#/components/schemas/TaskStatus"
+                            projectName:
+                              type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /api/admin/users:
+    get:
+      tags:
+        - Admin
+      operationId: listUsers
+      summary: Daftar user
+      parameters:
+        - name: q
+          in: query
+          description: Dicari di nama dan email
+          schema:
+            type: string
+            maxLength: 100
+        - name: role
+          in: query
+          schema:
+            $ref: "#/components/schemas/Role"
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - name
+              - newest
+              - oldest
+            default: name
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: 10 user per halaman
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/User"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Invalid"
+  /api/admin/users/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/userId"
+    get:
+      tags:
+        - Admin
+      operationId: getUser
+      summary: Detail user
+      responses:
+        "200":
+          description: Detail user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/UserDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags:
+        - Admin
+      operationId: deleteUser
+      summary: Hapus user
+      responses:
+        "204":
+          description: Terhapus beserta sesi loginnya
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`CANNOT_DELETE_SELF`, `LAST_ADMIN`, `USER_OWNS_PROJECTS`, atau `USER_HAS_TASKS`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/admin/users/{userId}/role:
+    parameters:
+      - $ref: "#/components/parameters/userId"
+    patch:
+      tags:
+        - Admin
+      operationId: changeRole
+      summary: Ubah role
+      description: Langsung berlaku pada sesi yang sedang berjalan.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - role
+              properties:
+                role:
+                  $ref: "#/components/schemas/Role"
+      responses:
+        "200":
+          description: Role diubah
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`LAST_ADMIN`: Admin terakhir tidak bisa diturunkan"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "422":
+          $ref: "#/components/responses/Invalid"
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: better-auth.session_token
+      description: Di HTTPS namanya menjadi `__Secure-better-auth.session_token`.
+  parameters:
+    projectId:
+      name: projectId
+      in: path
+      required: true
+      schema:
+        type: string
+    taskId:
+      name: taskId
+      in: path
+      required: true
+      schema:
+        type: string
+    userId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+    attachmentId:
+      name: attachmentId
+      in: path
+      required: true
+      schema:
+        type: string
+    commentId:
+      name: commentId
+      in: path
+      required: true
+      schema:
+        type: string
+    notificationId:
+      name: notificationId
+      in: path
+      required: true
+      schema:
+        type: string
+  requestBodies:
+    File:
+      required: true
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            required:
+              - file
+            properties:
+              file:
+                type: string
+                format: binary
+                description: PDF, PNG, JPG, atau DOCX. Maksimal 2 MB.
+  responses:
+    Unauthorized:
+      description: Belum login atau sesi tidak valid
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: Tidak punya hak, atau request berasal dari origin lain
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Data tidak ada, atau user bukan anggota project-nya
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TooLarge:
+      description: Body lebih besar dari batas (64 KB untuk JSON, 2 MB per file)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Invalid:
+      description: Input tidak valid, rincian per field ada di `fields`
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    RateLimited:
+      description: Terlalu banyak permintaan dalam satu menit
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Role:
+      type: string
+      enum:
+        - MEMBER
+        - ADMIN
+    TaskStatus:
+      type: string
+      enum:
+        - TODO
+        - IN_PROGRESS
+        - DONE
+    Priority:
+      type: string
+      enum:
+        - LOW
+        - MEDIUM
+        - HIGH
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              examples:
+                - VALIDATION_ERROR
+            message:
+              type: string
+            fields:
+              type: object
+              additionalProperties:
+                type: string
+    PageMeta:
+      type: object
+      properties:
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+    Person:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        image:
+          type:
+            - string
+            - "null"
+    ProjectInput:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        shortDescription:
+          type: string
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 5000
+        priority:
+          $ref: "#/components/schemas/Priority"
+        startDate:
+          type:
+            - string
+            - "null"
+          format: date
+        dueDate:
+          type:
+            - string
+            - "null"
+          format: date
+          description: Tidak boleh sebelum startDate
+        memberEmails:
+          type: array
+          items:
+            type: string
+            format: email
+          maxItems: 20
+    ProjectPatch:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        shortDescription:
+          type: string
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 5000
+        priority:
+          $ref: "#/components/schemas/Priority"
+        startDate:
+          type:
+            - string
+            - "null"
+          format: date
+        dueDate:
+          type:
+            - string
+            - "null"
+          format: date
+          description: Tidak boleh sebelum startDate
+        ownerId:
+          type: string
+      minProperties: 1
+    Project:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        shortDescription:
+          type: string
+        priority:
+          $ref: "#/components/schemas/Priority"
+        startDate:
+          type:
+            - string
+            - "null"
+          format: date
+        dueDate:
+          type:
+            - string
+            - "null"
+          format: date
+        owner:
+          $ref: "#/components/schemas/Person"
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/Person"
+          description: Paling banyak lima anggota pertama
+        memberCount:
+          type: integer
+        taskCounts:
+          type: object
+          properties:
+            TODO:
+              type: integer
+            IN_PROGRESS:
+              type: integer
+            DONE:
+              type: integer
+        createdAt:
+          type: string
+          format: date-time
+    ProjectDetail:
+      allOf:
+        - $ref: "#/components/schemas/Project"
+        - type: object
+          properties:
+            description:
+              type: string
+            canManage:
+              type: boolean
+            attachments:
+              type: array
+              items:
+                $ref: "#/components/schemas/Attachment"
+    Member:
+      allOf:
+        - $ref: "#/components/schemas/Person"
+        - type: object
+          properties:
+            isOwner:
+              type: boolean
+            joinedAt:
+              type: string
+              format: date-time
+            taskCount:
+              type: integer
+    TaskInput:
+      type: object
+      required:
+        - title
+        - description
+        - assigneeId
+        - dueDate
+        - priority
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 150
+        description:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        assigneeId:
+          type: string
+          description: Harus anggota project
+        dueDate:
+          type: string
+          format: date
+          description: Tidak boleh sebelum hari ini (Asia/Jakarta)
+        priority:
+          $ref: "#/components/schemas/Priority"
+    TaskPatch:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 150
+        description:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        assigneeId:
+          type: string
+          description: Harus anggota project
+        dueDate:
+          type: string
+          format: date
+          description: Tidak boleh sebelum hari ini (Asia/Jakarta)
+        priority:
+          $ref: "#/components/schemas/Priority"
+      minProperties: 1
+    Task:
+      type: object
+      properties:
+        id:
+          type: string
+        project:
+          type: object
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+        title:
+          type: string
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        priority:
+          $ref: "#/components/schemas/Priority"
+        dueDate:
+          type: string
+          format: date
+        assignee:
+          $ref: "#/components/schemas/Person"
+        commentCount:
+          type: integer
+        attachmentCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+    TaskDetail:
+      allOf:
+        - $ref: "#/components/schemas/Task"
+        - type: object
+          properties:
+            description:
+              type: string
+            createdBy:
+              oneOf:
+                - $ref: "#/components/schemas/Person"
+                - type: "null"
+            attachments:
+              type: array
+              items:
+                $ref: "#/components/schemas/Attachment"
+            comments:
+              type: array
+              items:
+                $ref: "#/components/schemas/Comment"
+            activities:
+              type: array
+              items:
+                $ref: "#/components/schemas/Activity"
+            members:
+              type: array
+              items:
+                $ref: "#/components/schemas/Member"
+    Attachment:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        mimeType:
+          type: string
+        fileSize:
+          type: integer
+        uploadedBy:
+          type:
+            - string
+            - "null"
+        createdAt:
+          type: string
+          format: date-time
+        canDelete:
+          type: boolean
+    Comment:
+      type: object
+      properties:
+        id:
+          type: string
+        content:
+          type: string
+        author:
+          oneOf:
+            - $ref: "#/components/schemas/Person"
+            - type: "null"
+        createdAt:
+          type: string
+          format: date-time
+        canDelete:
+          type: boolean
+    Activity:
+      type: object
+      properties:
+        id:
+          type: string
+        action:
+          type: string
+          examples:
+            - TASK_STATUS_CHANGED
+        description:
+          type: string
+        oldValue:
+          type:
+            - string
+            - "null"
+        newValue:
+          type:
+            - string
+            - "null"
+        createdAt:
+          type: string
+          format: date-time
+        actor:
+          oneOf:
+            - $ref: "#/components/schemas/Person"
+            - type: "null"
+        project:
+          type:
+            - object
+            - "null"
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+        task:
+          type:
+            - object
+            - "null"
+          properties:
+            id:
+              type: string
+            title:
+              type: string
+    Notification:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        message:
+          type: string
+        link:
+          type:
+            - string
+            - "null"
+        isRead:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+    User:
+      allOf:
+        - $ref: "#/components/schemas/Person"
+        - type: object
+          properties:
+            role:
+              $ref: "#/components/schemas/Role"
+            createdAt:
+              type: string
+              format: date-time
+            ownedProjects:
+              type: integer
+            assignedTasks:
+              type: integer
+    UserDetail:
+      allOf:
+        - $ref: "#/components/schemas/User"
+        - type: object
+          properties:
+            signInMethods:
+              type: array
+              items:
+                type: string
+                examples:
+                  - credential
+                  - google
+            lastActiveAt:
+              type:
+                - string
+                - "null"
+              format: date-time
+            projects:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  isOwner:
+                    type: boolean

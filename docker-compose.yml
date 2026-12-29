@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: projectam
+    ports:
+      - "5433:5432"
+    volumes:
+      - projectam-db:/var/lib/postgresql
+      - ./scripts/docker-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d projectam"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  projectam-db:

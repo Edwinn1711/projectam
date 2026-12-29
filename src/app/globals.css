@@ -1,0 +1,136 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-todo: var(--todo);
+  --color-progress: var(--progress);
+  --color-done: var(--done);
+  --color-low: var(--low);
+  --color-medium: var(--medium);
+  --color-high: var(--high);
+  --color-on-status: var(--on-status);
+  --shadow-panel: 0 1px 2px rgb(38 52 110 / 0.04), 0 8px 24px -12px rgb(38 52 110 / 0.14);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sans);
+  --font-heading: var(--font-sans);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #1a2140;
+  --card: #ffffff;
+  --card-foreground: #1a2140;
+  --popover: #ffffff;
+  --popover-foreground: #1a2140;
+  --primary: #1a5cf5;
+  --primary-foreground: #ffffff;
+  --secondary: #eaf0ff;
+  --secondary-foreground: #1747b8;
+  --muted: #f3f5fc;
+  --muted-foreground: #5a6384;
+  --accent: #eaf0ff;
+  --accent-foreground: #1747b8;
+  --destructive: #c8232c;
+  --border: #e1e5f2;
+  --input: #c3cadf;
+  --ring: #1a5cf5;
+  --radius: 0.75rem;
+  /* Status task: To Do biru, In Progress oranye, Done hijau. */
+  --todo: #1a5cf5;
+  --progress: #b9530a;
+  --done: #08794f;
+  --on-status: #ffffff;
+  /* Prioritas: Low biru, Medium oranye, High merah. */
+  --low: #1a5cf5;
+  --medium: #b9530a;
+  --high: #c8232c;
+  --frame: linear-gradient(135deg, #e6e2fb 0%, #e4ebfd 45%, #d8ecfb 100%);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #141a2e;
+  --foreground: #e8ecfa;
+  --card: #182038;
+  --card-foreground: #e8ecfa;
+  --popover: #1c2542;
+  --popover-foreground: #e8ecfa;
+  --primary: #7ba2ff;
+  --primary-foreground: #0b1330;
+  --secondary: #24304f;
+  --secondary-foreground: #c6d5ff;
+  --muted: #1f2844;
+  --muted-foreground: #a3adcd;
+  --accent: #24304f;
+  --accent-foreground: #c6d5ff;
+  --destructive: #ff8a8f;
+  --border: #2a3558;
+  --input: #42507c;
+  --ring: #7ba2ff;
+  --todo: #7ba2ff;
+  --progress: #f5a163;
+  --done: #55cf9c;
+  --on-status: #0b1330;
+  --low: #7ba2ff;
+  --medium: #f5a163;
+  --high: #ff8a8f;
+  --frame: linear-gradient(135deg, #1a1838 0%, #101730 50%, #0e1d33 100%);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply text-foreground;
+    background: var(--frame) fixed;
+  }
+  html {
+    @apply font-sans;
+  }
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+}
+/* Kartu putih di atas latar gradien. */
+@utility panel {
+  @apply rounded-2xl bg-card text-card-foreground shadow-panel dark:ring-1 dark:ring-border;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
