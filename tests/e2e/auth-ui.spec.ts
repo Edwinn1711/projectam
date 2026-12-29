@@ -117,3 +117,24 @@ test("tanpa animasi jika pengguna memintanya", async ({ page }) => {
   );
   expect(moving).toBe(0);
 });
+
+test("setiap kolom login dan register memberi contoh isian", async ({ page }) => {
+  const examples = {
+    "/login": { Email: "e.g. name@company.com", Password: "Your Projectam password" },
+    "/register": {
+      "Full name": "e.g. Budi Santoso",
+      Email: "e.g. name@company.com",
+      Password: "At least 8 characters",
+      "Confirm password": "Type the same password again",
+    },
+  };
+  for (const [path, fields] of Object.entries(examples)) {
+    await page.goto(path);
+    for (const [label, example] of Object.entries(fields)) {
+      const control = page.getByLabel(label, { exact: true });
+      await expect(control, `${path} ${label}`).toHaveAttribute("placeholder", example);
+      // Contoh hanya petunjuk, bukan nilai yang ikut terkirim.
+      await expect(control, `${path} ${label}`).toHaveValue("");
+    }
+  }
+});

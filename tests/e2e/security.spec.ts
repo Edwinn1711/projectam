@@ -196,3 +196,31 @@ test("batas menebak email tidak bisa dilewati lewat pembuatan project", async ({
   expect((await guess(1)).status()).toBe(422);
   expect((await guess(2)).status()).toBe(429);
 });
+
+test("password tidak masuk ke URL jika formulir dikirim sebelum JavaScript aktif", async ({
+  browser,
+  page: settings,
+}) => {
+  // Isi Settings baru tampil lewat JavaScript, jadi cukup metode formulirnya yang diperiksa.
+  await signIn(settings.request, BUDI);
+  await settings.goto("/settings");
+  const form = settings.locator("form", { has: settings.getByLabel("Current password") });
+  await expect(form).toHaveAttribute("method", "post");
+
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  const submitted: string[] = [];
+  page.on("request", (request) => submitted.push(`${request.method()} ${request.url()}`));
+
+  for (const path of ["/login", "/register"]) {
+    await page.goto(path);
+    await page.getByLabel("Password", { exact: true }).fill("secret-typed-early");
+    await page.getByLabel("Password", { exact: true }).press("Enter");
+  }
+  await page.waitForLoadState();
+  for (const path of ["/login", "/register"]) {
+    expect(submitted).toContain(`POST ${ORIGIN}${path}`);
+  }
+  expect(submitted.join()).not.toContain("secret-typed-early");
+  await context.close();
+});

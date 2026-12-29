@@ -44,7 +44,7 @@ export default async function DashboardPage() {
     <TaskWorkspace version={data}>
       <div className="grid grid-cols-1 gap-3">
         <h1 className="sr-only">Dashboard</h1>
-        <CreateProjectPanel initiallyOpen={store.get(PROJECT_PANEL_COOKIE)?.value !== "closed"} />
+        <CreateProjectPanel closed={store.get(PROJECT_PANEL_COOKIE)?.value === "closed"} />
 
         <ul
           aria-label={user.role === "ADMIN" ? "All projects in numbers" : "Your projects in numbers"}

@@ -4,7 +4,7 @@ import { Ellipsis } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ConfirmAction } from "@/components/confirm-action";
-import { type Column, DataTable } from "@/components/data-table";
+import { type Column, DataTable, NARROW_ONLY } from "@/components/data-table";
 import { PersonAvatar } from "@/components/person-avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,6 +23,19 @@ import { cn } from "@/lib/utils";
 
 const ROLE_LABEL: Record<Role, string> = { ADMIN: "Admin", MEMBER: "Member" };
 
+function RoleBadge({ role }: { role: Role }) {
+  return (
+    <span
+      className={cn(
+        "rounded-full px-2.5 py-1 text-xs font-medium",
+        role === "ADMIN" ? "bg-progress/12 text-progress" : "bg-todo/12 text-todo",
+      )}
+    >
+      {ROLE_LABEL[role]}
+    </span>
+  );
+}
+
 /** Baris ditambah penanda akun sendiri, supaya kolom tidak perlu tahu siapa yang login. */
 type Row = UserRow & { isSelf: boolean };
 
@@ -33,12 +46,15 @@ const columns: Column<Row>[] = [
     cell: ({ row: { original: user } }) => (
       <div className="flex items-center gap-3">
         <PersonAvatar person={user} className="size-9 text-sm" />
-        <div>
+        <div className="wrap-anywhere whitespace-normal">
           <p className="font-medium">
             {user.name}
             {user.isSelf && " (you)"}
           </p>
           <p className="text-muted-foreground">{user.email}</p>
+          <p className={cn("mt-1.5", NARROW_ONLY)}>
+            <RoleBadge role={user.role} />
+          </p>
         </div>
       </div>
     ),
@@ -46,16 +62,7 @@ const columns: Column<Row>[] = [
   {
     id: "role",
     header: "Role",
-    cell: ({ row }) => (
-      <span
-        className={cn(
-          "rounded-full px-2.5 py-1 text-xs font-medium",
-          row.original.role === "ADMIN" ? "bg-progress/12 text-progress" : "bg-todo/12 text-todo",
-        )}
-      >
-        {ROLE_LABEL[row.original.role]}
-      </span>
-    ),
+    cell: ({ row }) => <RoleBadge role={row.original.role} />,
   },
   { id: "owned", header: "Owned projects", cell: ({ row }) => row.original.ownedProjects },
   { id: "tasks", header: "Assigned tasks", cell: ({ row }) => row.original.assignedTasks },
@@ -69,7 +76,15 @@ const columns: Column<Row>[] = [
 
 export function UserTable({ users, selfId }: { users: UserRow[]; selfId: string }) {
   const data = users.map((user) => ({ ...user, isSelf: user.id === selfId }));
-  return <DataTable data={data} columns={columns} caption="Users" />;
+  return (
+    <DataTable
+      data={data}
+      columns={columns}
+      caption="Users"
+      // Selain role, isinya juga ada di "View details".
+      wideOnly={["role", "owned", "tasks", "joined"]}
+    />
+  );
 }
 
 function UserActions({ user }: { user: Row }) {

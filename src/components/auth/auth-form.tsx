@@ -113,13 +113,20 @@ export function LoginForm({
     <Panel from="left">
       <h1 className="mt-8 text-3xl font-semibold tracking-tight">Welcome back</h1>
       <SocialButtons next={next} providers={providers} onStart={start} />
-      <form onSubmit={form.handleSubmit((input) => signIn(input))} noValidate className="grid gap-4">
+      {/* post: jika dikirim sebelum JavaScript aktif, password tidak masuk ke URL. */}
+      <form
+        method="post"
+        onSubmit={form.handleSubmit((input) => signIn(input))}
+        noValidate
+        className="grid gap-4"
+      >
         <FormError>{failure}</FormError>
         <AuthField id="email" label="Email" error={errors.email?.message} valid={emailValid}>
           {(props) => (
             <Input
               type="email"
               autoComplete="email"
+              placeholder="e.g. name@company.com"
               {...props}
               {...field("email")}
               onInput={(event) => scene.setEmail(event.currentTarget.value)}
@@ -134,7 +141,12 @@ export function LoginForm({
           capsLockWarning
         >
           {(props) => (
-            <PasswordInput autoComplete="current-password" {...props} {...field("password")} />
+            <PasswordInput
+              autoComplete="current-password"
+              placeholder="Your Projectam password"
+              {...props}
+              {...field("password")}
+            />
           )}
         </AuthField>
         <label className="flex w-fit items-center gap-2 text-sm">
@@ -221,16 +233,24 @@ export function RegisterForm({ next, providers }: Props) {
     <Panel from="right">
       <h1 className="mt-8 text-3xl font-semibold tracking-tight">Create your account</h1>
       <SocialButtons next={next} providers={providers} onStart={start} />
-      <form onSubmit={submit} noValidate className="grid gap-4">
+      <form method="post" onSubmit={submit} noValidate className="grid gap-4">
         <FormError>{failure}</FormError>
         <AuthField id="name" label="Full name" error={errors.name?.message} valid={valid.name}>
-          {(props) => <Input autoComplete="name" {...props} {...field("name")} />}
+          {(props) => (
+            <Input
+              autoComplete="name"
+              placeholder="e.g. Budi Santoso"
+              {...props}
+              {...field("name")}
+            />
+          )}
         </AuthField>
         <AuthField id="email" label="Email" error={errors.email?.message} valid={valid.email}>
           {(props) => (
             <Input
               type="email"
               autoComplete="email"
+              placeholder="e.g. name@company.com"
               {...props}
               {...field("email")}
               onInput={(event) => scene.setEmail(event.currentTarget.value)}
@@ -246,7 +266,12 @@ export function RegisterForm({ next, providers }: Props) {
             capsLockWarning
           >
             {(props) => (
-              <PasswordInput autoComplete="new-password" {...props} {...field("password")} />
+              <PasswordInput
+                autoComplete="new-password"
+                placeholder="At least 8 characters"
+                {...props}
+                {...field("password")}
+              />
             )}
           </AuthField>
           <StrengthMeter password={password} personal={[name, email]} />
@@ -266,7 +291,12 @@ export function RegisterForm({ next, providers }: Props) {
           capsLockWarning
         >
           {(props) => (
-            <PasswordInput autoComplete="new-password" {...props} {...field("confirmPassword")} />
+            <PasswordInput
+              autoComplete="new-password"
+              placeholder="Type the same password again"
+              {...props}
+              {...field("confirmPassword")}
+            />
           )}
         </AuthField>
         <SubmitButton phase={phase} idle="Create account" checking="Creating account..." />

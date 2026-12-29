@@ -280,3 +280,77 @@ test("semua halaman terbuka di layar ponsel tanpa geser mendatar atau error", as
   await page.getByRole("button", { name: "Write the service page copy" }).click();
   await expect(page.getByRole("dialog").getByText("Created by")).toBeVisible();
 });
+
+test("halaman Members muat di ponsel 320 px", async ({ page }) => {
+  await signIn(page.request, ADMIN);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/projects/seed-website?view=members");
+  await expect(page.getByLabel("Add a member by email")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test("isian di layar sentuh berukuran 16px supaya iPhone tidak memperbesar layar", async ({
+  browser,
+}) => {
+  // Lebar tablet, karena batasnya jenis layar dan bukan lebarnya.
+  const context = await browser.newContext({
+    viewport: { width: 844, height: 390 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  await signIn(context.request, ADMIN);
+  const page = await context.newPage();
+  for (const path of ["/tasks", "/projects/seed-website/settings", "/admin/users", "/messages", "/settings"]) {
+    await page.goto(path);
+    await expect(page.locator("main").locator("input, select, textarea").first(), path).toBeVisible();
+    const sizes = await page
+      .locator("input:not([type=checkbox], [type=radio], [type=file]), select, textarea")
+      .evaluateAll((controls) => controls.map((control) => parseFloat(getComputedStyle(control).fontSize)));
+    expect(Math.min(...sizes), path).toBeGreaterThanOrEqual(16);
+  }
+  await context.close();
+});
+
+test("tabel di ponsel menampilkan semua hal penting tanpa digeser", async ({ page }) => {
+  await signIn(page.request, ADMIN);
+  await page.setViewportSize({ width: 360, height: 740 });
+  const noScroll = () =>
+    page
+      .locator('[data-slot="table-container"]')
+      .evaluate((container) => container.scrollWidth <= container.clientWidth);
+
+  await page.goto("/admin/users");
+  const user = page.getByRole("row", { name: /member1@projectam\.com/ });
+  await expect(user.getByText("Member", { exact: true }).filter({ visible: true })).toHaveCount(1);
+  await expect(user.getByRole("button", { name: "Actions for Budi Santoso" })).toBeInViewport({ ratio: 1 });
+  expect(await noScroll()).toBe(true);
+
+  await page.goto("/tasks");
+  const task = page.getByRole("row", { name: /Write the service page copy/ });
+  for (const text of ["To Do", "Medium", "Sari Wulandari"]) {
+    await expect(task.getByText(text).filter({ visible: true }), text).toHaveCount(1);
+  }
+  expect(await noScroll()).toBe(true);
+});
+
+test("dashboard di ponsel dimulai dari statistik, dan formulir project dibuka lewat tombol", async ({
+  page,
+}) => {
+  await signIn(page.request, BUDI);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/dashboard");
+  const title = page.getByLabel("Project title");
+  await expect(title).toBeHidden();
+  await expect(page.getByRole("link", { name: /Total projects/ })).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "New project" }).click();
+  await expect(title).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Project info" })).toBeVisible();
+
+  // Pilihan di ponsel tidak membuat formulir panjang muncul lagi, dan laptop tetap membukanya.
+  await page.reload();
+  await expect(page.getByRole("button", { name: "New project" })).toBeVisible();
+  await expect(title).toBeHidden();
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await expect(title).toBeVisible();
+  await expect(page.getByRole("button", { name: "New project" })).toBeHidden();
+});

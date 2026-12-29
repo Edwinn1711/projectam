@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Help" };
 const TOPICS: [question: string, answer: string][] = [
   [
     "How do I start a project?",
-    "Fill in Project info on the Home page and choose Create Now. You become the owner. Add people by the email address of their Projectam account.",
+    "On the Home page, choose New project if the form is closed. Fill in Project info, then choose Create Now. You become the owner. Add people by the email address of their Projectam account.",
   ],
   [
     "Why can I not move a task from To Do to Done?",

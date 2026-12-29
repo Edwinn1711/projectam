@@ -63,7 +63,7 @@ export function PasswordForm() {
     toast.success("Password changed. Other devices were signed out.");
   });
   return (
-    <form onSubmit={submit} noValidate className="grid max-w-md gap-4">
+    <form method="post" onSubmit={submit} noValidate className="grid max-w-md gap-4">
       <FormError>{failure}</FormError>
       <Field id="current-password" label="Current password" error={errors.currentPassword?.message}>
         {(props) => (

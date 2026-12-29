@@ -207,7 +207,7 @@ async function ProjectCalendar({
 async function ProjectMembers({ project }: { project: ProjectDetail }) {
   const members = await listMembers(await requireUser(), project.id);
   return (
-    <div className="grid max-w-xl gap-4">
+    <div className="grid max-w-xl grid-cols-1 gap-4">
       {project.canManage && <AddMemberForm projectId={project.id} />}
       <ul className="divide-y">
         {members.map((member) => (

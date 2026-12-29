@@ -498,6 +498,7 @@ Gambar dibuat ulang dengan `node scripts/screenshots.mjs` saat aplikasi berjalan
 
 - **Password** di-hash dengan bcrypt (cost 12). Password lebih dari 72 byte ditolak, karena bcrypt mengabaikan sisanya.
 - **Sesi** disimpan di database dan dikirim lewat cookie `httpOnly`, `SameSite=Lax`, dan `Secure` di HTTPS. Sesi dan role dibaca ulang di setiap request, jadi perubahan role langsung berlaku.
+- **Formulir password** memakai `method="post"`, jadi password tidak masuk ke URL walaupun dikirim sebelum JavaScript aktif.
 - **Role** tidak bisa dikirim lewat register atau update profil.
 - **IDOR.** Setiap pembacaan disaring dengan keanggotaan project. Data milik orang lain dijawab 404, sehingga keberadaannya tidak bocor.
 - **CSRF** dicegah dengan `SameSite=Lax` dan pemeriksaan header `Origin` pada request yang mengubah data.
@@ -547,6 +548,7 @@ Jangan jalankan `npm test` dan `npm run test:e2e` bersamaan, karena memakai data
 | Area | Yang diuji | File |
 |---|---|---|
 | Autentikasi | Register, email ganda, hash bcrypt, login, pengalihan ke Google dan GitHub, halaman terproteksi, pembatas percobaan | `tests/e2e/security.spec.ts`, `tests/unit` |
+| Tampilan ponsel | Semua halaman tanpa geser mendatar, tabel tetap lengkap, ukuran huruf isian di layar sentuh, dashboard dimulai dari statistik | `tests/e2e/app.spec.ts` |
 | Halaman login | Kartu mengikuti formulir, aturan status di papan, umpan balik password, email ganda, tombol demo, tanpa animasi | `tests/e2e/auth-ui.spec.ts`, `tests/unit/auth.test.ts` |
 | Otorisasi | Bukan anggota, anggota, owner, dan Admin di setiap service. Role berubah saat sesi berjalan | `tests/integration/access.test.ts`, `tests/e2e` |
 | Task | Input sah dan tidak sah, assignee, tenggat, transisi status, dua perubahan bersamaan | `tests/integration/rules.test.ts` |
