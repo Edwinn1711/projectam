@@ -1,5 +1,7 @@
 # Projectam
 
+[![CI](https://github.com/Edwinn1711/projectam/actions/workflows/ci.yml/badge.svg)](https://github.com/Edwinn1711/projectam/actions/workflows/ci.yml)
+
 Aplikasi manajemen project dan task untuk tim. Satu codebase Next.js (App Router, TypeScript) dengan PostgreSQL, Prisma, dan Better Auth.
 
 ![Board project dengan panel detail task](docs/screenshots/board.png)
@@ -40,7 +42,7 @@ Tiga hal yang menjadi dasar rancangannya:
 
 | Bagian | Isi |
 |---|---|
-| Login | Email dan password, Google, GitHub |
+| Login dan register | Email dan password, Google, GitHub, tombol akun demo. Kartu di papan ikut bergerak saat formulir diisi, dan papannya bisa dicoba dengan aturan status yang sama dengan aplikasi |
 | Dashboard | Buat project, statistik, board task terbaru, task saya, tenggat terdekat, aktivitas |
 | Project | Tampilan board, tabel, kalender, file, dan anggota. Pengaturan dan pengalihan owner |
 | Task | Geser kartu dengan mouse, sentuhan, atau keyboard. Panel detail dengan tab Details, Messages, Members |
@@ -170,6 +172,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 | `BETTER_AUTH_URL` | Ya | Alamat aplikasi, misalnya `http://localhost:3000` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Untuk login Google | Lihat di bawah |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Untuk login GitHub | Lihat di bawah |
+| `DEMO_LOGIN` | Tidak | `"true"` menampilkan tombol masuk sebagai Admin atau Member demo di halaman login. Kosongkan jika aplikasi dipakai sungguhan |
 | `UPLOAD_DIR` | Tidak | Folder lampiran, bawaannya `./storage/uploads` |
 | `TEST_DATABASE_URL` | Untuk test | Database terpisah. **Isinya dihapus saat test** |
 
@@ -230,6 +233,8 @@ npm start
 ```
 
 ## 11. Akun demo
+
+Di halaman login, klik **Admin** atau **Member** di bagian bawah formulir. Tombolnya tampil jika `DEMO_LOGIN="true"`, seperti di `.env.example`. Akun ketiga masuk lewat formulir.
 
 Password semua akun: `Password123!`
 
@@ -479,7 +484,8 @@ Index mengikuti query yang dipakai, misalnya `tasks(project_id, status)`, `tasks
 
 | | |
 |---|---|
-| Login ![Login](docs/screenshots/login.png) | Dashboard ![Dashboard](docs/screenshots/dashboard.png) |
+| Login ![Login](docs/screenshots/login.png) | Register ![Register](docs/screenshots/register.png) |
+| Dashboard ![Dashboard](docs/screenshots/dashboard.png) | Board ![Board](docs/screenshots/board.png) |
 | Mode gelap ![Mode gelap](docs/screenshots/board-dark.png) | Daftar task ![Daftar task](docs/screenshots/tasks.png) |
 | Kalender ![Kalender](docs/screenshots/calendar.png) | Messages ![Messages](docs/screenshots/messages.png) |
 | Goals ![Goals](docs/screenshots/goals.png) | Project ![Project](docs/screenshots/projects.png) |
@@ -534,11 +540,14 @@ npm run build
 npm run test:e2e
 ```
 
+GitHub Actions menjalankan lint, pemeriksaan tipe, dan kedua kelompok test di setiap push ke `main` dan setiap pull request. Alurnya ada di `.github/workflows/ci.yml`, dan databasenya dari `docker-compose.yml`.
+
 Jangan jalankan `npm test` dan `npm run test:e2e` bersamaan, karena memakai database yang sama.
 
 | Area | Yang diuji | File |
 |---|---|---|
 | Autentikasi | Register, email ganda, hash bcrypt, login, pengalihan ke Google dan GitHub, halaman terproteksi, pembatas percobaan | `tests/e2e/security.spec.ts`, `tests/unit` |
+| Halaman login | Kartu mengikuti formulir, aturan status di papan, umpan balik password, email ganda, tombol demo, tanpa animasi | `tests/e2e/auth-ui.spec.ts`, `tests/unit/auth.test.ts` |
 | Otorisasi | Bukan anggota, anggota, owner, dan Admin di setiap service. Role berubah saat sesi berjalan | `tests/integration/access.test.ts`, `tests/e2e` |
 | Task | Input sah dan tidak sah, assignee, tenggat, transisi status, dua perubahan bersamaan | `tests/integration/rules.test.ts` |
 | Board | Geser kartu, lompatan ditolak, kartu kembali saat server menolak, keyboard | `tests/e2e/app.spec.ts` |

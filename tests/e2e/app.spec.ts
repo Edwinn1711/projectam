@@ -237,6 +237,13 @@ test("semua halaman terbuka di layar ponsel tanpa geser mendatar atau error", as
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
   await page.setViewportSize({ width: 360, height: 740 });
+  const fits = () =>
+    page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  for (const path of ["/login", "/register"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 }), path).toBeVisible();
+    expect(await fits(), path).toBe(true);
+  }
   await signIn(page.request, ADMIN);
   const { data } = await (await page.request.get("/api/tasks")).json();
   for (const path of [
@@ -261,10 +268,7 @@ test("semua halaman terbuka di layar ponsel tanpa geser mendatar atau error", as
   ]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 }), path).toBeAttached();
-    const fits = await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    );
-    expect(fits, path).toBe(true);
+    expect(await fits(), path).toBe(true);
   }
   expect(errors).toEqual([]);
 

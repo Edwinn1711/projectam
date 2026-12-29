@@ -3,25 +3,16 @@ import { randomUUID } from "node:crypto";
 import { addDays, fromDateString, today } from "../src/lib/dates";
 import { type Priority, STATUS_LABEL, type TaskStatus } from "../src/lib/task-status";
 import { db } from "../src/server/db";
+import { DEMO_PASSWORD, DEMO_USERS } from "../src/server/demo";
 import { hashPassword } from "../src/server/password";
 import { storage, storagePathFor } from "../src/server/storage";
 
 // Aman dijalankan berulang: akun demo di-upsert, dua project demo dibuat ulang dari awal.
 // Data lain tidak disentuh.
 
-const DEMO_PASSWORD = "Password123!";
+const [, BUDI, SARI] = DEMO_USERS.map((user) => user.id);
 
-const ADMIN = "seed-admin";
-const BUDI = "seed-member1";
-const SARI = "seed-member2";
-
-const USERS = [
-  { id: ADMIN, name: "Rani Pratama", email: "admin@projectam.com", role: "ADMIN" },
-  { id: BUDI, name: "Budi Santoso", email: "member1@projectam.com", role: "MEMBER" },
-  { id: SARI, name: "Sari Wulandari", email: "member2@projectam.com", role: "MEMBER" },
-] as const;
-
-const NAME = Object.fromEntries(USERS.map((user) => [user.id, user.name]));
+const NAME = Object.fromEntries(DEMO_USERS.map((user) => [user.id, user.name]));
 
 type SeedTask = {
   title: string;
@@ -118,7 +109,7 @@ function activitiesFor(task: SeedTask, projectId: string, ownerId: string, age: 
 
 async function main() {
   const password = await hashPassword(DEMO_PASSWORD);
-  for (const { id, ...user } of USERS) {
+  for (const { id, ...user } of DEMO_USERS) {
     await db.user.upsert({
       where: { email: user.email },
       update: { name: user.name, role: user.role },
@@ -211,7 +202,7 @@ async function main() {
   });
 
   console.log(`Seeder selesai. Password semua akun demo: ${DEMO_PASSWORD}`);
-  for (const user of USERS) console.log(`  ${user.role.padEnd(6)} ${user.email}`);
+  for (const user of DEMO_USERS) console.log(`  ${user.role.padEnd(6)} ${user.email}`);
 }
 
 main()

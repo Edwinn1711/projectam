@@ -72,6 +72,10 @@
   --low: #1a5cf5;
   --medium: #b9530a;
   --high: #c8232c;
+  /* Latar papan di halaman login, mengikuti status kartu pengunjung. */
+  --stage-todo: #1a5cf5;
+  --stage-progress: #b34f08;
+  --stage-done: #08794f;
   --frame: linear-gradient(135deg, #e6e2fb 0%, #e4ebfd 45%, #d8ecfb 100%);
 }
 
@@ -102,6 +106,9 @@
   --low: #7ba2ff;
   --medium: #f5a163;
   --high: #ff8a8f;
+  --stage-todo: #172a6b;
+  --stage-progress: #55290c;
+  --stage-done: #0c4231;
   --frame: linear-gradient(135deg, #1a1838 0%, #101730 50%, #0e1d33 100%);
 }
 
@@ -124,6 +131,43 @@
 /* Kartu putih di atas latar gradien. */
 @utility panel {
   @apply rounded-2xl bg-card text-card-foreground shadow-panel dark:ring-1 dark:ring-border;
+}
+
+/* Papan di halaman login. */
+.auth-stage {
+  --stage: var(--stage-todo);
+  background-color: var(--stage);
+  transition: background-color 700ms ease;
+}
+.auth-stage[data-phase="filling"],
+.auth-stage[data-phase="checking"] {
+  --stage: var(--stage-progress);
+}
+.auth-stage[data-phase="done"] {
+  --stage: var(--stage-done);
+}
+.auth-column {
+  background-color: rgb(0 0 0 / 0.16);
+  animation: auth-column-drop 620ms cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+.auth-play-card {
+  background-color: color-mix(in oklab, var(--stage) 18%, white);
+  color: #1a2140;
+  transition:
+    background-color 700ms ease,
+    box-shadow 200ms ease;
+}
+.dark .auth-play-card {
+  background-color: color-mix(in oklab, var(--stage) 78%, white);
+  color: #ffffff;
+}
+@keyframes auth-column-drop {
+  from {
+    clip-path: inset(0 0 100% 0 round 2rem);
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 2rem);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

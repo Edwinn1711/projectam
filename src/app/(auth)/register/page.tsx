@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { RegisterForm } from "@/components/auth-form";
+import { RegisterForm } from "@/components/auth/auth-form";
 import { safeNext } from "@/lib/safe-next";
 import { enabledProviders } from "@/server/auth";
 

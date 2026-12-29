@@ -28,6 +28,7 @@ export default defineConfig({
       GOOGLE_CLIENT_SECRET: "e2e-client-secret",
       GITHUB_CLIENT_ID: "e2e-client-id",
       GITHUB_CLIENT_SECRET: "e2e-client-secret",
+      DEMO_LOGIN: "true",
       UPLOAD_DIR: path.join(tmpdir(), "projectam-e2e-uploads"),
     },
   },
